@@ -103,10 +103,21 @@ def fasta_iter(fasta_name):
         header = next(header)[1:].strip()
         yield header, "".join(s.strip() for s in next(faiter)).upper()
 
+# SAM optional field prefix: TAG:TYPE:VALUE, e.g. BC:Z:ACGT
+_SAM_TAG = re.compile(r"^[A-Za-z][A-Za-z0-9]:[AifZHB]:")
+
 def read_name(header):
-    # the read name alone: no line ending, no space-separated descriptor.
-    # runs once per read; partition(' ') is ~ 10% faster than split(' ')[0]
-    return header.rstrip("\r\n").partition(' ')[0]
+    # the read name alone: no line ending, no whitespace-separated descriptor.
+    return header.rstrip("\r\n").split(None, 1)[0]
+
+def read_tags(header):
+    # SAM-style optional tags in a FASTQ header comment (as written by
+    # `samtools fastq -T`), which are passed through to the SAM output.
+    # Free-text comment fields are not valid SAM tags and are dropped.
+    parts = header.rstrip("\r\n").split(None, 1)
+    if len(parts) < 2:
+        return []
+    return [x for x in parts[1].split('\t') if _SAM_TAG.match(x)]
 
 def mate_suffix_len(name):
     # trailing characters of a mate suffix: 3 for "_R1"/"_R2", 2 for "/1"/"/2", 0 for neither.
@@ -189,6 +200,7 @@ def convert_reads(fq1s, fq2s, out=sys.stdout):
 
 def convert_and_write_read(name,seq,qual,read_i,out,suffix_len=0):
 
+    tags = read_tags(name)
     name = read_name(name)
     if name[0] != "@":
         sys.stderr.write("""ERROR!!!!
@@ -204,9 +216,9 @@ def convert_and_write_read(name,seq,qual,read_i,out,suffix_len=0):
 
     char_a, char_b = ['CT', 'GA'][read_i]
     # keep original sequence as name.
-    name = "\t".join((name,
+    name = "\t".join([name,
                      "YS:Z:" + seq,
-                     "YC:Z:" + char_a + char_b)) + '\n'
+                     "YC:Z:" + char_a + char_b] + tags) + '\n'
     seq = seq.replace(char_a, char_b)
     out.write("".join((name, seq, "\n+\n", qual)))
 
