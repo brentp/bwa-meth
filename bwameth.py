@@ -105,6 +105,9 @@ def fasta_iter(fasta_name):
 
 # SAM optional field prefix: TAG:TYPE:VALUE, e.g. BC:Z:ACGT
 _SAM_TAG = re.compile(r"^[A-Za-z][A-Za-z0-9]:[AifZHB]:")
+# Tags that this run writes itself; a copied value would duplicate them with a
+# possibly contradictory value.
+_OUTPUT_TAGS = {"YS", "YC", "YD"}
 
 def read_name(header):
     # the read name alone: no line ending, no whitespace-separated descriptor.
@@ -117,7 +120,7 @@ def read_tags(header):
     parts = header.rstrip("\r\n").split(None, 1)
     if len(parts) < 2:
         return []
-    return [x for x in parts[1].split('\t') if _SAM_TAG.match(x)]
+    return [x for x in parts[1].split('\t') if _SAM_TAG.match(x) and x[:2] not in _OUTPUT_TAGS]
 
 def mate_suffix_len(name):
     # trailing characters of a mate suffix: 3 for "_R1"/"_R2", 2 for "/1"/"/2", 0 for neither.
